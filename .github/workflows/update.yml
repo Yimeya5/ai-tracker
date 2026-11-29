@@ -24,9 +24,6 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -181,10 +178,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - id: deploy
-        uses: actions/deploy-pages@v4
 
       - name: Report a failed data update
         if: steps.data.outcome == 'failure'
         run: |
           echo "::warning::Some data sources failed today. The app kept the last good copy for those parts (see the Sources view)."
+
+  # Deploy as its own job: the Pages artifact is fully registered once the
+  # update job finishes, so deploy-pages never races the upload (the
+  # intermittent "No artifacts named github-pages" failures).
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
