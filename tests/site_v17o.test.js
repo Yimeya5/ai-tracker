@@ -66,13 +66,13 @@ function load(d) {
   vm.runInContext(read("cloudflare-v9/app.js"), ctx);
   return ctx.AITracker;
 }
-const finderFor = (A, t, plan) => { A.setFinder("task", t); A.setFinder("plan", plan || "any"); return A.finderHtml(); };
+const finderFor = (A, t) => { A.setFinder("task", t); return A.finderHtml(); };      // v17r: no plan row
 const startName = (html) => { const m = html.match(/<span class="fkick">Start here<\/span><span class="fname"><b>([^<]+)<\/b>/); return m ? m[1].replace(/&amp;/g, "&") : null; };
 const fullOrder = (html) => [...html.matchAll(/<li data-k="([^"]+)">/g)].map((m) => m[1]);
 
 test("v17p: version bumped in app.js and sw.js", () => {
-  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17q-2026-11-23"/);
-  assert.equal(load().version, "v17q-2026-11-23");
+  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17r-2026-11-29"/);
+  assert.equal(load().version, "v17r-2026-11-29");
 });
 
 test("v17p: Start here collapses to one tappable row; the info opens on tap", () => {
@@ -123,7 +123,7 @@ const REC = (k, tasks, plan, app, planName, usd, limits) => ({ k, tasks, plan, a
 function loadWith(recs) { const A = load(); A.planAccess.length = 0; recs.forEach((r) => A.planAccess.push(r)); return A; }
 
 test("v17o: tiebreakers in order - lower verified cost, fewer usage limits, the fresher test", () => {
-  const A = loadWith([REC("claude-sonnet-5-5", ["writing"], "free", "Claude", "Free", 0, "limited"),
+  const A = loadWith([REC("claude-sonnet-5-5", ["writing"], "paid", "Claude", "Pro", 20, "limited"),
     REC("claude-opus-5-5", ["writing"], "paid", "Claude", "Max", 100, "limited"),
     REC("gpt-6-1-terra", ["webdev"], "paid", "ChatGPT", "Plus", 20, "limited"), REC("claude-sonnet-5-5", ["webdev"], "paid", "Claude", "Pro", 20, "none")]);
   const cost = A.taskOrder("writing", "any");                                        // both costs verified: $0 beats $100
@@ -144,78 +144,50 @@ test("v17o: tiebreakers in order - lower verified cost, fewer usage limits, the 
 });
 
 test("v17o: an unknown plan cost never decides a cheaper winner", () => {
-  // only Sonnet has a record ($0): Opus's cost is unknown, so cost (and limits) can't decide; the test's own order does
-  const A = loadWith([REC("claude-sonnet-5-5", ["writing"], "free", "Claude", "Free", 0, "limited")]);
-  const o = A.taskOrder("writing", "any");
+  // only Sonnet has a record ($20): Opus's cost is unknown, so cost (and limits) can't decide; the test's own order does
+  const A = loadWith([REC("claude-sonnet-5-5", ["writing"], "paid", "Claude", "Pro", 20, "limited")]);
+  const o = A.taskOrder("writing");
   assert.equal(o.list[0].k, "claude-opus-5-5");
   assert.equal(o.note, "Similar scores; first in the test's own order.");
   assert.equal(o.list.find((r) => r.k === "claude-opus-5-5").cost, null);
-  // a paid record whose price can't be found is eligible for Paid but its cost stays unknown
+  // a paid record whose price can't be found: its plan line shows, its cost stays unknown
   const B = loadWith([REC("claude-sonnet-5-5", ["writing"], "paid", "Claude", "No such plan", null, null),
     REC("claude-opus-5-5", ["writing"], "paid", "Claude", "Max", 100, null)]);
-  const p = B.taskOrder("writing", "paid");
-  assert.deepEqual(p.list.map((r) => r.k), ["claude-opus-5-5", "claude-sonnet-5-5"]);
+  const p = B.taskOrder("writing");
+  assert.deepEqual(p.list.slice(0, 2).map((r) => r.k), ["claude-opus-5-5", "claude-sonnet-5-5"]);
   assert.equal(p.note, "Similar scores; first in the test's own order.");
+  assert.equal(p.list[1].cost, null);
 });
 
-test("v17o: Paid needs an exact record - a maker with paid plans is not proof", () => {
+test("v17r: plan lines come only from exact paid records - information, never a filter", () => {
   const A = load();                                                                  // the app's real records
-  const paid = A.taskOrder("chat", "paid").list.map((r) => r.k);
-  assert.ok(paid.includes("gemini-4-carbon"), "Carbon: Google AI Ultra names it");
-  assert.ok(!paid.includes("gemini-4-argon"), "Argon: Google sells plans, but no page names Argon");
-  assert.ok(!paid.includes("claude-sonnet-5-5"), "Sonnet 5.5: the pricing page names the family only");
-  const html = finderFor(A, "chat", "paid");
+  const html = finderFor(A, "chat");
+  assert.deepEqual(fullOrder(html), ["gemini-4-carbon", "gemini-4-argon", "claude-sonnet-5-5"]);   // every ranked model stays
   assert.match(html, /Included in Google AI Ultra \$99\.99\/month/);                // cents kept, never rounded to $100
-  assert.doesNotMatch(html, /Paid plan needed/);
-  const anyHtml = finderFor(A, "chat", "any");                                      // Any: still the test's order; unknown = unconfirmed
-  assert.deepEqual(fullOrder(anyHtml), ["gemini-4-carbon", "gemini-4-argon", "claude-sonnet-5-5"]);
-  assert.match(anyHtml, /Plan access unconfirmed/);
-  assert.doesNotMatch(anyHtml, /Paid plan needed|May be limited on free/);
-  for (const r of A.planAccess) {                                                    // every shipped record is complete
-    assert.ok(r.k && r.tasks.length && /^(free|paid)$/.test(r.plan) && r.app && r.planName, r.k);
+  assert.match(html, /Plan access unconfirmed/);                                    // Argon, Sonnet 5.5: no exact record
+  assert.doesNotMatch(html, /Paid plan needed|May be limited on free|Free with limits|Free in /);
+  const rows = A.taskOrder("chat").list;
+  assert.ok(rows.find((r) => r.k === "gemini-4-carbon").plan && !rows.find((r) => r.k === "gemini-4-argon").plan);
+  for (const r of A.planAccess) {                                                    // every shipped record: paid and complete
+    assert.ok(r.k && r.tasks.length && r.plan === "paid" && r.app && r.planName, r.k);
     assert.match(r.url, /^https:\/\/(gemini\.google|support\.claude\.com|help\.openai\.com)\//, r.k);
     assert.match(r.checked, /^\d{4}-\d\d-\d\d$/, r.k);
   }
+  const B = loadWith([REC("claude-sonnet-5-5", ["chat"], "free", "Claude", "Free", 0, "limited")]);   // a free record is not read
+  const s = B.taskOrder("chat").list.find((r) => r.k === "claude-sonnet-5-5");
+  assert.equal(s.plan, null);
+  assert.equal(s.cost, null);
+  assert.doesNotMatch(finderFor(B, "chat"), /Free with limits|Free in Claude/);
 });
 
 test("v17o: access for one task or feature never spills into another", () => {
   const A = load();
-  // GPT-6 Astra is confirmed only in Codex (coding): not for Writing
-  assert.ok(!A.taskOrder("writing", "paid").list.some((r) => r.k === "gpt-6-astra"));
+  // GPT-6 Astra is confirmed only in Codex (coding): no plan line for Writing
+  const astra = A.taskOrder("writing").list.find((r) => r.k === "gpt-6-astra");
+  assert.ok(astra && astra.plan === null && astra.cost === null);
   const B = loadWith([REC("gemini-omni-flash", ["video"], "paid", "Google Flow", "Google AI Plus", 4.99, null)]);
-  assert.deepEqual(B.taskOrder("video_image", "paid").list.map((r) => r.k), []);      // video-from-text record: not image-to-video
-  assert.deepEqual(B.taskOrder("video_x", "paid").list.map((r) => r.k), []);
-});
-
-test("v17o: the old / unconfirmed voice record can't pass Free; nothing verified -> no unfiltered #1", () => {
-  const A = load();
-  assert.ok(!Object.values(A.freeModels).some((m) => Object.keys(m).length), "no free record without an official page");
-  assert.ok(!A.planAccess.some((r) => r.k === "gpt-live-1" || /voice/.test(r.tasks.join())));
-  const v = finderFor(A, "voice", "free");
-  assert.equal(startName(v), null);
-  assert.doesNotMatch(v, /GPT Live 1/);
-  assert.match(v, /id="fpaid" data-fplan="paid">See paid options</);
-  assert.match(finderFor(A, "voice", "any"), /<b>GPT Live 1<\/b>[\s\S]*Plan access unconfirmed/);
-  const r = finderFor(A, "research", "free");
-  assert.equal(startName(r), null);
-  assert.doesNotMatch(r, /Amazon Web Search Agent/);
-  assert.match(r, /id="fpaid" data-fplan="paid">See paid options</);
-  assert.match(r, /Also free, not tested for this task: ChatGPT Free, Claude Free, Gemini Free\./);   // apps only
-  assert.doesNotMatch(r, /Sonnet 5\.5|GPT-6 Luna|Gemini Flash\)/);                      // no unconfirmed exact free model
-  const rp = finderFor(A, "research", "paid");
-  assert.equal(startName(rp), null);
-  assert.doesNotMatch(rp, /Amazon Web Search Agent/);
-  assert.match(rp, /id="fany" data-fplan="any">See all options</);
-  assert.equal(startName(finderFor(A, "research", "any")), "Amazon Web Search Agent");   // Any: the test's own #1 as usual
-});
-
-test("v17o: Free / Paid keep only verified models; scores never change", () => {
-  const A = loadWith([REC("claude-sonnet-5-5", ["chat"], "free", "Claude", "Free", 0, "limited")]);
-  const any = A.taskOrder("chat", "any").list, free = A.taskOrder("chat", "free").list;
-  assert.deepEqual(free.map((r) => r.k), ["claude-sonnet-5-5"]);
-  for (const r of free) assert.equal(r.s, any.find((x) => x.k === r.k).s);
-  assert.match(finderFor(A, "chat", "free"), /Free with limits in Claude/);
-  assert.deepEqual(A.taskOrder("chat", "paid").list, []);                             // free-only record: not a paid one
+  const vi = B.taskOrder("video_image").list.find((r) => r.k === "gemini-omni-flash");   // video-from-text record: not image-to-video
+  assert.ok(vi && vi.plan === null);
 });
 
 test("v17o: 'early data' label and source + date on every pick", () => {
@@ -319,4 +291,55 @@ test("v17q: Find your AI's Full ranking shows the top 5 only, in the list's orde
   assert.equal(startName(html), "Model A");                                           // Start here unchanged
   const two = finderFor(A, "pictures", "any");                                        // fewer than 5: all of them
   assert.equal(fullOrder(two).length, 2);
+});
+
+test("v17r: Find your AI has no plan row, no plan buttons and no free-only text; same order as Top Picks", () => {
+  const A = load(), d = data();
+  for (const p of d.picks.filter((x) => x.rules === "v17o").concat(d.finder.tasks)) {
+    const html = finderFor(A, p.id);
+    assert.doesNotMatch(html, /name="fplan"|data-fplan|id="fpaid"|id="fany"|See paid options|See all options/, p.id);
+    assert.doesNotMatch(html, /Free shows only|Paid shows only|Also free, not tested|confirmed on a (free|paid) plan|Closest free option/, p.id);
+    assert.doesNotMatch(html, />Any<|>Free<|>Paid</, p.id);
+    const ord = A.taskOrder(p.id).list;
+    assert.equal(startName(html), ord[0].n, p.id);                                     // never an empty state
+    assert.deepEqual(fullOrder(html), ord.slice(0, 5).map((r) => r.k), p.id);
+    const tp = d.picks.find((x) => x.id === p.id);
+    if (tp) assert.equal(A.pickTitle(tp), ord[0].n, p.id);                             // Top Picks shows the same #1
+    assert.match(html, /<p class="note fnote">Ranked by each task's main public test, highest score first\.<\/p>/, p.id);
+  }
+  const v = finderFor(A, "voice"), r = finderFor(A, "research");                       // tasks that used to go empty on Free
+  assert.equal(startName(v), "GPT Live 1");
+  assert.match(v, /<b>GPT Live 1<\/b>[\s\S]*Plan access unconfirmed/);
+  assert.equal(startName(r), "Amazon Web Search Agent");
+  assert.ok(!Object.values(A.freeModels).some((m) => Object.keys(m).length), "no free model record");
+});
+
+test("v17r: an old saved plan ('free' / 'paid') is ignored and dropped", () => {
+  const store = {};
+  const ctx = { AI_DATA: data(), localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } } };
+  ctx.window = ctx;
+  for (const old of ["free", "paid", "bogus"]) {
+    store["ait.finder"] = JSON.stringify({ task: "research", plan: old });
+    vm.createContext(ctx);
+    vm.runInContext(read("cloudflare-v9/app.js"), ctx);
+    const A = ctx.AITracker;
+    assert.deepEqual(Object.keys(A.getFinder()).sort(), ["prio", "task"]);
+    const html = A.finderHtml();
+
+    assert.equal(startName(html), "Amazon Web Search Agent", old);                   // no empty state from the old value
+    assert.doesNotMatch(html, /fplan|See paid options/);
+    A.setFinder("task", "chat");
+    assert.equal(JSON.parse(store["ait.finder"]).plan, undefined, old + ": dropped on the next change");
+  }
+});
+
+test("v17r: older (pre-v17o) data - the finder has no plan row and claims no plan", () => {
+  const old = JSON.parse(read("tests/fixtures/data_pre_v17o.json"));
+  if (!old.agents) old.agents = AGENTS_SAMPLE();
+  const A = load(old);
+  for (const t of old.picks.filter((p) => p.id !== "cheap").map((p) => p.id).concat(old.finder.tasks.map((x) => x.id))) {
+    const html = finderFor(A, t);
+    assert.match(html, /Your best match/, t);
+    assert.doesNotMatch(html, /name="fplan"|Paid plan needed|May be limited on free|Closest free option|Also free, not tested|Free plans have limits/, t);
+  }
 });
