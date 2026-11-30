@@ -71,8 +71,8 @@ const startName = (html) => { const m = html.match(/<span class="fkick">Start he
 const fullOrder = (html) => [...html.matchAll(/<li data-k="([^"]+)">/g)].map((m) => m[1]);
 
 test("v17p: version bumped in app.js and sw.js", () => {
-  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17r-2026-11-29"/);
-  assert.equal(load().version, "v17r-2026-11-29");
+  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17s-2026-11-29"/);
+  assert.equal(load().version, "v17s-2026-11-29");
 });
 
 test("v17p: Start here collapses to one tappable row; the info opens on tap", () => {
@@ -342,4 +342,17 @@ test("v17r: older (pre-v17o) data - the finder has no plan row and claims no pla
     assert.match(html, /Your best match/, t);
     assert.doesNotMatch(html, /name="fplan"|Paid plan needed|May be limited on free|Closest free option|Also free, not tested|Free plans have limits/, t);
   }
+});
+
+test("v17s: the Fable plan line says Pro needs pay-as-you-go credits; Gemini and GPT lines don't change", () => {
+  const A = load();
+  for (const r of A.planAccess.filter((x) => /^claude-fable-/.test(x.k)))
+    assert.equal(r.planNote, "Pro: pay-as-you-go credits", r.k);
+  assert.ok(A.planAccess.filter((x) => !/^claude-fable-/.test(x.k)).every((x) => !x.planNote), "only the Fable records carry a note");
+  const coding = finderFor(A, "coding");                                              // Claude Fable 5.1 is ranked here
+  assert.match(coding, /Included in Claude Max \$100\/month \(Pro: pay-as-you-go credits\)/);
+  const chat = finderFor(A, "chat");                                                  // Gemini 4 Carbon: Google AI Ultra
+  assert.match(chat, /Included in Google AI Ultra \$99\.99\/month</);                // no bracket note after the price
+  assert.doesNotMatch(chat, /Ultra \$99\.99\/month \(/);
+  assert.doesNotMatch(chat + coding, /Google AI [A-Za-z]+ \$[\d.]+\/month \(Pro/);
 });

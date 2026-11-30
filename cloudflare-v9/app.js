@@ -4,7 +4,7 @@
   //   Find your AI: Top Picks · Cost · Agents   Try it: Explore · Race   Updates: New Releases · News
   // Each tab shows a short simple view first, and "See more" opens the full details.
   // All picks are made by fixed rules in scripts/update_data.py; this file only shows them.
-  var VERSION = "v17r-2026-11-29";   // the same as sw.js
+  var VERSION = "v17s-2026-11-29";   // the same as sw.js
   // ---- settings for Explore ("Ask the AIs", see worker/README.md). Leave ASK_API empty and the Ask tab is the free v8 tab.
   var CONFIG = {
     ASK_API: "https://ai-tracker-ask.ai-tracker-ask.workers.dev",            // the Worker URL, e.g. "https://ai-tracker-ask.<you>.workers.dev"
@@ -378,6 +378,7 @@
   // and the day it was read. A maker's subscription, a family name ("Sonnet", "Fable" without versions), an App Store
   // price or API access is not proof. No record = "Plan access unconfirmed": unknown cost and unknown limits (which never
   // decide a tie). The records only feed the tiebreakers and each row's plan line. Edit when the pages change.
+  // planNote (optional): a short note shown in brackets after the plan's price (Fable: Pro only with usage credits)
   var CHAT_TASKS = ["chat", "writing", "webdev", "coding", "math", "logic"];   // the text model in the app's chat
   var GEMINI_SUBS = "https://gemini.google/subscriptions/", FABLE_PLANS = "https://support.claude.com/en/articles/15424964-claude-fable-5-on-your-plan";
   var PLAN_ACCESS = [
@@ -390,11 +391,14 @@
     { k: "gemini-omni-flash", tasks: ["video"], plan: "paid", app: "Google Flow", planName: "Google AI Plus", usd: 4.99, url: GEMINI_SUBS, checked: "2026-11-22",
       what: "Google AI Plus: Flow credits \"with access to Gemini Omni Flash\" (video from text)" },
     { k: "claude-fable-5-2", tasks: CHAT_TASKS, plan: "paid", app: "Claude", planName: "Max", usd: 100, limits: "limited", url: FABLE_PLANS, checked: "2026-11-22",
-      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)" },
+      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)",
+      planNote: "Pro: pay-as-you-go credits" },
     { k: "claude-fable-5-1", tasks: CHAT_TASKS, plan: "paid", app: "Claude", planName: "Max", usd: 100, limits: "limited", url: FABLE_PLANS, checked: "2026-11-22",
-      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)" },
+      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)",
+      planNote: "Pro: pay-as-you-go credits" },
     { k: "claude-fable-5", tasks: CHAT_TASKS, plan: "paid", app: "Claude", planName: "Max", usd: 100, limits: "limited", url: FABLE_PLANS, checked: "2026-11-22",
-      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)" },
+      what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)",
+      planNote: "Pro: pay-as-you-go credits" },
     { k: "gpt-6-astra", tasks: ["coding"], plan: "paid", app: "ChatGPT", planName: "Plus", usd: null, url: "https://help.openai.com/en/articles/20001354-chatgpt-model-selector",
       checked: "2026-11-22", what: "Codex: \"GPT-6 Astra is included for Pro and Plus\" (not in Plus chat); price from ChatGPT's pricing page" }
   ];
@@ -549,9 +553,10 @@
   // v17r: each row's plan line, information only (never a filter): the verified paid plan, else "Plan access unconfirmed"
   function accessWhy(r) {
     var cents = function (v) { return "$" + (+v).toFixed(2).replace(/\.00$/, ""); };   // the plan's exact price: $99.99, $100
-    var w = [], pd = r.plan;
+    var w = [], pd = r.plan, a = pd && r.access.paid.a;
     if (r.fast) w.push("Fast");
-    w.push(pd ? "Included in " + planName(r.access.paid.a.app, pd.name) + (pd.usd_month != null ? " " + cents(pd.usd_month) + "/month" : "")
+    w.push(pd ? "Included in " + planName(a.app, pd.name) + (pd.usd_month != null ? " " + cents(pd.usd_month) + "/month" : "") +
+        (a.planNote ? " (" + a.planNote + ")" : "")                      // v17s: e.g. Fable "(Pro: pay-as-you-go credits)"
       : "Plan access unconfirmed");
     return w;
   }
