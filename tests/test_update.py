@@ -2723,6 +2723,16 @@ if __name__ == "__main__":
 class V17oRules(unittest.TestCase):
     """v17o (approved 2026-11-21): one main public test per task, published order, untested = unranked, DesignArena
     as agree/disagree only, early-data labels, seeded sources with a checked date, no Epoch."""
+    def test_v17u_lmarena_keeps_raw_decimals(self):
+        rows = [dict(model_name=n, organization="X", rating=s, rating_lower=s - 8, rating_upper=s + 8, vote_count=900,
+                     category="overall", leaderboard_publish_date="2026-12-06")
+                for n, s in (("a-model", 1818.2), ("b-model", 1817.9), ("c-model", 1817.9), ("d-model", 1500.123456))]
+        _, out = self.m.lm_board(rows, "overall")
+        self.assertEqual([r["s"] for r in out], [1818.2, 1817.9, 1817.9, 1500.1235])   # no rounding to whole points
+        self.assertEqual(self.m.published_ranks(out), [1, 2, 2, 4])                    # only identical scores share a place
+        self.assertIn("exactly equal", self.m.V17O_RULE)
+        self.assertNotIn("error margins", self.m.V17O_RULE)
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         os.environ.pop("AA_ENABLED", None)

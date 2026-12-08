@@ -26,9 +26,9 @@ function manyReleases(n) {
 }
 
 test("v17l: version bumped in app.js and sw.js (v17m: header sizes)", () => {
-  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17s-2026-11-29"/);
-  assert.match(read("cloudflare-v9/app.js"), /var VERSION = "v17s-2026-11-29"/);
-  assert.equal(load().version, "v17s-2026-11-29");
+  assert.match(read("cloudflare-v9/sw.js"), /const VERSION = "v17u-2026-12-07"/);
+  assert.match(read("cloudflare-v9/app.js"), /var VERSION = "v17u-2026-12-07"/);
+  assert.equal(load().version, "v17u-2026-12-07");
 });
 
 test("v17l2: 'It may contain mistakes.' and the 'Summary written by AI' line are both gone, no empty line left", () => {

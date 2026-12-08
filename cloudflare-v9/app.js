@@ -4,7 +4,7 @@
   //   Find your AI: Top Picks · Cost · Agents   Try it: Explore · Race   Updates: New Releases · News
   // Each tab shows a short simple view first, and "See more" opens the full details.
   // All picks are made by fixed rules in scripts/update_data.py; this file only shows them.
-  var VERSION = "v17s-2026-11-29";   // the same as sw.js
+  var VERSION = "v17u-2026-12-07";   // the same as sw.js
   // ---- settings for Explore ("Ask the AIs", see worker/README.md). Leave ASK_API empty and the Ask tab is the free v8 tab.
   var CONFIG = {
     ASK_API: "https://ai-tracker-ask.ai-tracker-ask.workers.dev",            // the Worker URL, e.g. "https://ai-tracker-ask.<you>.workers.dev"
@@ -152,13 +152,19 @@
   var CHEAP_HOW = "The strongest models in the general tests, ordered by developer price (3 parts input to 1 part output). Price from OpenRouter.";
   // a sentence from the daily data that still speaks of "top 3" / "top 10" is replaced by a short neutral one
   function plainRule(text, fallback) { return /\btop[\s-]*(3|three|10|ten)\b|\btheir top\b/i.test(String(text || "")) ? fallback : String(text || ""); }
+  // v17u: LMArena ratings keep their raw decimals in the data (so 1818.2 beats 1817.9); on screen they are whole points.
+  // Small scores (Agent Arena, e.g. 0.184) and every other source show as published.
+  function scoreText(r) {
+    var v = r.score;
+    return r.src === "lmarena" && typeof v === "number" && Math.abs(v) >= 100 ? String(Math.round(v)) : String(v);
+  }
   function rankLine(r) {
     var s = src(r.src);
     var head = r.src === "aa" ? "Source: " + ext(r.url || "https://artificialanalysis.ai/", AA_CREDIT) + " · " + esc(r.board)
       : ext(r.url || s.url, esc(r.name)) + " · " + esc(r.board);
     if (!r.rank) return "<li>" + head + ': <span class="muted">not listed</span></li>';
     var bits = ["#" + r.rank];
-    if (r.score != null) bits.push(r.lo != null && r.hi != null && r.lo !== r.hi ? r.score + " (" + r.lo + " to " + r.hi + ")" : String(r.score));
+    if (r.score != null) bits.push(scoreText(r));                     // v17u: whole LMArena points, no error margins
     if (r.votes != null) bits.push(n0(r.votes) + " votes");
     if (r.date) bits.push(day(r.date));
     return "<li" + (r.top3 ? ' class="agree"' : "") + ">" + head + ": <b>" + esc(bits.join(" · ")) + "</b></li>";
@@ -369,8 +375,8 @@
   // ---- v17o: ONE ordered list per task, used by Top Picks AND Find your AI (so the two screens always agree).
   // The data's "ranked" = the task's main public test, published order (highest first; untested models are not in it;
   // "r" = published rank, equal scores share it). Here: ONE "Start here" pick (v17r: no plan filter, every ranked model
-  // stays in the list). When the top scores are tied or within each other's published ranges (lo..hi), fixed tiebreakers
-  // decide, in this order: lower verified cost, fewer usage limits, the fresher test, then the test's own order.
+  // stays in the list). v17u: the highest raw score wins; error margins decide nothing. Only EXACTLY equal top scores go
+  // to the fixed tiebreakers, in this order: lower verified cost, fewer usage limits, the fresher test, the test's own order.
   // Pure: taskOrder(D, task).
   function isV17o(p) { return !!(p && p.rules === "v17o" && Array.isArray(p.ranked)); }
   // v17o verified-only plans (v17r: paid records only; they never filter): a model has a known plan and price on a task
@@ -379,8 +385,11 @@
   // price or API access is not proof. No record = "Plan access unconfirmed": unknown cost and unknown limits (which never
   // decide a tie). The records only feed the tiebreakers and each row's plan line. Edit when the pages change.
   // planNote (optional): a short note shown in brackets after the plan's price (Fable: Pro only with usage credits)
+  // plan: "api" (v17t) = the company's own page says the model is sold only through its developer API, with no app plan:
+  // the row says "API only, no app plan"; it has no price and never feeds the cost / limits tiebreakers.
   var CHAT_TASKS = ["chat", "writing", "webdev", "coding", "math", "logic"];   // the text model in the app's chat
   var GEMINI_SUBS = "https://gemini.google/subscriptions/", FABLE_PLANS = "https://support.claude.com/en/articles/15424964-claude-fable-5-on-your-plan";
+  var OPENAI_MODELS = "https://help.openai.com/en/articles/20001354-chatgpt-model-selector";
   var PLAN_ACCESS = [
     { k: "gemini-4-hydrogen", tasks: CHAT_TASKS, plan: "paid", app: "Gemini", planName: "Google AI Plus", usd: 4.99, url: GEMINI_SUBS, checked: "2026-11-22",
       what: "Google AI Plus: \"Access to Gemini 4 Hydrogen\" (also on Pro and Ultra)" },
@@ -400,11 +409,22 @@
       what: "Max: Fable models included, up to 50% of the weekly limit (Pro: usage credits only, not included)",
       planNote: "Pro: pay-as-you-go credits" },
     { k: "gpt-6-astra", tasks: ["coding"], plan: "paid", app: "ChatGPT", planName: "Plus", usd: null, url: "https://help.openai.com/en/articles/20001354-chatgpt-model-selector",
-      checked: "2026-11-22", what: "Codex: \"GPT-6 Astra is included for Pro and Plus\" (not in Plus chat); price from ChatGPT's pricing page" }
+      checked: "2026-11-22", what: "Codex: \"GPT-6 Astra is included for Pro and Plus\" (not in Plus chat); price from ChatGPT's pricing page" },
+    // v17t (Round 43, checked 2026-11-29)
+    { k: "gpt-5-6-sol", tasks: CHAT_TASKS, plan: "paid", app: "ChatGPT", planName: "Plus", usd: null, url: OPENAI_MODELS, checked: "2026-11-29",
+      what: "GPT-5.6 Sol: Plus \"Medium and High in chat\"; Pro and Business: Medium, High and Extra High; Free and Go: not included; price from ChatGPT's pricing page" },
+    { k: "gpt-6-astra", tasks: ["chat", "writing", "webdev", "math", "logic"], plan: "paid", app: "ChatGPT", planName: "Pro", usd: 100, url: OPENAI_MODELS, checked: "2026-11-29",
+      what: "\"Your Pro plan includes GPT-6 Astra in Chat, ChatGPT Work and Codex\"; GPT-6 Pro (powered by GPT-6 Astra) on \"Pro $100, Pro $200\"; Plus: Work and Codex only" },
+    { k: "gemini-omni-1-2-flash", tasks: ["video"], plan: "paid", app: "Gemini", planName: "Google AI Ultra", usd: 99.99, planNote: "rolling out",
+      url: "https://blog.google/innovation-and-ai/technology/developers-tools/introducing-gemini-omni-1-2-flash/", checked: "2026-11-29",
+      what: "\"create 15-second videos in the Gemini app (rolling out to Google AI Ultra subscribers)\" (Nov 5, 2026); price from gemini.google/subscriptions" },
+    { k: "flux-3-video", tasks: ["video", "video_image"], plan: "api", maker: "Black Forest Labs", url: "https://bfl.ai/models/flux-3-video", checked: "2026-11-29",
+      what: "\"FLUX 3 Video is available through the Black Forest Labs dashboard and API on a pay-as-you-go basis\"; \"pay-as-you-go pricing with no subscriptions or seat fees\"" }
   ];
-  function validAccess(a) {
-    return !!(a && a.k && list(a.tasks).length && a.plan === "paid" && a.app && a.planName &&
-      /^https:\/\//.test(String(a.url || "")) && /^\d{4}-\d\d-\d\d$/.test(String(a.checked || "")));
+  function validAccess(a) {                                          // v17t: "paid" (an app plan) or "api" (developer API only)
+    if (!(a && a.k && list(a.tasks).length && a.what && /^https:\/\//.test(String(a.url || "")) && /^\d{4}-\d\d-\d\d$/.test(String(a.checked || "")))) return false;
+    if (a.plan === "paid") return !!(a.app && a.planName);
+    return a.plan === "api" && !!a.maker;
   }
   function accessFor(k, task) { return PLAN_ACCESS.filter(function (a) { return validAccess(a) && a.k === k && list(a.tasks).indexOf(task) >= 0; }); }
   // a plan's monthly price: the record's own page, else the app's pricing page (Cost data); null = unknown
@@ -414,31 +434,29 @@
     var pl = list(app && app.plans).filter(function (p) { return p.name === a.planName && p.usd_month > 0; })[0];
     return pl ? pl.usd_month : null;
   }
-  function accessInfo(d, k, task) {                                  // the cheapest verified paid plan for this model + task
-    var paid = accessFor(k, task).map(function (a) { return { a: a, usd: accessUsd(d, a) }; })
+  function accessInfo(d, k, task) {                                  // the cheapest verified paid plan; else an API-only record
+    var recs = accessFor(k, task);
+    var paid = recs.filter(function (a) { return a.plan === "paid"; }).map(function (a) { return { a: a, usd: accessUsd(d, a) }; })
       .sort(function (x, y) { return (x.usd == null ? Infinity : x.usd) - (y.usd == null ? Infinity : y.usd); })[0] || null;
+    var api = paid ? null : recs.filter(function (a) { return a.plan === "api"; })[0] || null;   // never a cost or a limit
     var lim = function (a) { return a && a.limits === "none" ? 0 : a && a.limits === "limited" ? 1 : null; };
-    return { paid: paid,
+    return { paid: paid, api: api,
              cost: paid && paid.usd != null ? paid.usd : null,                                // null = unknown
              limits: paid ? lim(paid.a) : null };
   }
-  function closeTo(a, b) {                                            // equal, or each score inside the other's range
-    if (a.s === b.s) return true;
-    return a.lo != null && a.hi != null && b.lo != null && b.hi != null && a.s >= b.lo && a.s <= b.hi && b.s >= a.lo && b.s <= a.hi;
-  }
-  var TIE_NOTES = { cost: "Similar scores; this one costs less.", limits: "Similar scores; this one has fewer usage limits.",
-    fresh: "Similar scores; this one has the fresher test.", order: "Similar scores; first in the test's own order." };
+  var TIE_NOTES = { cost: "Same score; this one costs less.", limits: "Same score; this one has fewer usage limits.",
+    fresh: "Same score; this one has the fresher test.", order: "Same score; first in the test's own order." };
   function taskOrder(d, p) {
     var main = (p && p.main) || {};
     var rows = list(p && p.ranked).map(function (c, i) {              // v17r: every ranked model, no plan filter
       var app = appFor(d, c.o), ac = accessInfo(d, c.k, p && p.id);
-      return { k: c.k, n: c.n, o: c.o, fast: !!c.fast, s: c.s, lo: c.lo, hi: c.hi, r: c.r, i: i, date: c.d || main.date || "",
+      return { k: c.k, n: c.n, o: c.o, fast: !!c.fast, s: c.s, r: c.r, i: i, date: c.d || main.date || "",
                app: ac.paid ? ac.paid.a.app : "", plan: ac.paid ? { name: ac.paid.a.planName, usd_month: ac.paid.usd } : null, access: ac,
                explore: exploreFor(c.k), privacy: privacyFor(d, app), cost: ac.cost, limits: ac.limits, scores: {} };
     });
     var out = { list: rows, note: "", tie: "", group: [] };
     if (!rows.length) return out;
-    var lead = rows[0], group = rows.filter(function (r) { return closeTo(r, lead); });
+    var lead = rows[0], group = rows.filter(function (r) { return r.s === lead.s; });   // v17u: exact equals only
     out.group = group.map(function (r) { return r.k; });
     if (group.length > 1) {
       // each tiebreaker counts only when every tied model has a verified value for it (an unknown cost or limit never
@@ -460,8 +478,8 @@
     var c = p && p.cross;
     if (!out.note && c && c.agree === false && out.list[0].k === (list(p.ranked)[0] || {}).k)
       out.note = esc0(c.name || "DesignArena") + " ranks a different model first.";
-    out.list.forEach(function (r) {                                   // shown place: ties share it
-      r.pos = out.group.indexOf(r.k) >= 0 ? 1 : 1 + rows.filter(function (x) { return x.s > r.s; }).length;
+    out.list.forEach(function (r) {                                   // v17u: strict score order; only equal scores share
+      r.pos = 1 + rows.filter(function (x) { return x.s > r.s; }).length;
       var top = list(p.ranked).length > 1 ? list(p.ranked)[0].s : null, low = list(p.ranked).slice(-1)[0];
       r.score = top != null && low && top !== low.s ? Math.max(0.04, (r.s - low.s) / (top - low.s)) : 1;   // the bar only
       r.quality = r.score;
@@ -557,7 +575,7 @@
     if (r.fast) w.push("Fast");
     w.push(pd ? "Included in " + planName(a.app, pd.name) + (pd.usd_month != null ? " " + cents(pd.usd_month) + "/month" : "") +
         (a.planNote ? " (" + a.planNote + ")" : "")                      // v17s: e.g. Fable "(Pro: pay-as-you-go credits)"
-      : "Plan access unconfirmed");
+      : r.access && r.access.api ? "API only, no app plan" : "Plan access unconfirmed");
     return w;
   }
   function finderV17o(tasks, f, task1) {
@@ -659,7 +677,7 @@
     if (p.cross) h += '<p class="note">Cross-check: ' + ext(p.cross.url, esc(p.cross.name)) + " · " + esc(p.cross.board) + (p.cross.date ? " · " + esc(day(p.cross.date)) : "") +
       ": " + esc(p.cross.agree ? "agrees with the main test's #1." : "its #1 is " + p.cross.top + ". It adds no points.") + "</p>";
     var row = function (r) {
-      return candDetail({ n: r.n, o: r.o, fast: r.fast, ranks: [{ src: m.src, name: m.name, board: m.board, date: r.date, url: m.url, rank: r.r, score: r.s, lo: r.lo, hi: r.hi, top3: r.r <= 3 }] }, true);
+      return candDetail({ n: r.n, o: r.o, fast: r.fast, ranks: [{ src: m.src, name: m.name, board: m.board, date: r.date, url: m.url, rank: r.r, score: r.s, top3: r.r <= 3 }] }, true);
     };
     h += ord.list.slice(0, 1).map(row).join("");
     var others = ord.list.slice(1, 10);
@@ -1134,7 +1152,7 @@
     var h = backButton() + "<h2>AI agents: full details</h2>";
     if (b.rules === "v17o") {                                          // v17o: one main test per group, the same rules as Top Picks
       h += '<div class="card prose"><h3>How the pick works</h3><p>' + esc(plainRule(noOne(ag.rule), AGENT_RULE) || AGENT_RULE) +
-        " When top scores are tied or within each other's error margins, one pick is still shown: lower cost, then fewer usage limits, then the fresher test.</p>" +
+        " The highest score wins. Only when top scores are exactly equal is one pick chosen by lower cost, then fewer usage limits, then the fresher test.</p>" +
         "<p>A model the test doesn't list is not ranked. APEX-Agents lists few models so far, so it is marked early data. The other agent tests below are for information only. No AI is used to choose.</p></div>";
       h += agentBestCard(true);
     } else {
@@ -2383,13 +2401,12 @@
       }).join("") + "</ul>";
     }
     h += '<div class="card prose"><h3>How to read the numbers</h3>' +
-      "<p><b>LMArena points:</b> people chat with two hidden models and vote for the better answer. The range in brackets is the margin of error.</p>" +
+      "<p><b>LMArena points:</b> people chat with two hidden models and vote for the better answer.</p>" +
       (D.aaEnabled ? "<p><b>Artificial Analysis index:</b> the same set of hard tests run on every model, as one score. Private use only.</p>" : "") +
       "<p><b>LiveBench:</b> new tasks every release, kept hidden, so models can't have learned the answers.</p>" +
       "<p><b>" + ic("bolt") + " Fast:</b> " + esc(fastNote()) + " A rough guide only; it never changes a pick.</p>" +
       "<p><b>Prices:</b> \u201cApp Store price (US)\u201d comes from the company's own App Store listing. A price not confirmed for more than " + ((D && D.staleDays) || 30) + " days is marked " + ic("warn") + " stale.</p>" +
       "<p><b>New Releases:</b> every release ever recorded, of every type (text, image, video, voice, music and more), with the date and link from the company's own page when it announced the model, otherwise the date it appeared on OpenRouter.</p>" +
-      "<p><b>Epoch Capabilities Index:</b> many benchmarks combined into one score, with a margin of error.</p>" +
       (ag ? "<p><b>Agent tests:</b> LMArena Agent Arena score (people's votes between two agents, higher is better), LiveBench Long Agentic (0 to 100), APEX-Agents (share of work tasks solved on the first try). " + esc(AGENT_RULE) + "</p>" : "") +
       "<p>Data built " + esc(new Date(D.built).toLocaleString()) + ". No AI is used to pick anything. No sign-in, no tracking.</p></div>";
     return h;

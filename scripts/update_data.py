@@ -248,7 +248,7 @@ def lm_board(rows_all, category):
     rows = [r for r in rows if str(r.get("leaderboard_publish_date") or "") == latest]
     agent = "rating" not in rows[0] and "score" in rows[0]           # Agent Arena columns
     sc, lo_c, hi_c = ("score", "score_ci_lower", "score_ci_upper") if agent else ("rating", "rating_lower", "rating_upper")
-    rnd = (lambda v: round(v, 4)) if agent else round                  # agent scores are small numbers like 0.184
+    rnd = lambda v: round(v, 4)                                        # v17u: raw decimals kept (1818.2 vs 1817.9); the app rounds ratings for display
     rows.sort(key=lambda r: -(num(r.get(sc)) or 0))
     seen, out = set(), []
     for r in rows:
@@ -3622,7 +3622,7 @@ def build_agents(raw, news_items, official, summaries=None):
 #     (never counted as zero). Equal published scores stay ties (same rank number, "r").
 #  3. DesignArena is a cross-check only (websites, pictures; video when its #1 can be read): it says agree or disagree
 #     with the main #1. It adds no points and no score is ever averaged.
-#  4. The app builds ONE ordered list per task from "ranked" (ties broken by fixed tiebreakers: lower verified cost,
+#  4. The app builds ONE ordered list per task from "ranked" (exact ties broken by fixed tiebreakers: lower verified cost,
 #     then fewer usage limits, then fresher test) and both Top Picks and Find your AI show that list, so they agree.
 #  5. Tasks whose main test is thin (LMArena video boards, Mercor APEX, tau-voice) carry "early": true.
 # Data stays format v3; these fields are added: task.main, task.ranked, task.early, task.cross, task.why.
@@ -3868,9 +3868,9 @@ def agents_best_v17o(raw, names=None, mods=None):
 
 
 V17O_RULE = ("Each task has one main public test, chosen before looking at the results. Models are ranked by that test's "
-             "published scores, highest first; a model the test doesn't list is not ranked. When top scores are tied or "
-             "within each other's error margins, one pick is still shown, chosen by lower cost, then fewer usage limits, "
-             "then the fresher test.")
+             "published scores, highest first; a model the test doesn't list is not ranked. The highest score wins. Only "
+             "when top scores are exactly equal is one pick chosen by lower cost, then fewer usage limits, then the "
+             "fresher test.")
 
 
 # ======================================================================= main
